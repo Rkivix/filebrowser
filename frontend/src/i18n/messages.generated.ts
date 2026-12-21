@@ -424,6 +424,12 @@ export interface MessageParams {
   "prompts.deleteTitle": never;
   "prompts.displayName": never;
   "prompts.downloadMessage": never;
+  "prompts.directDownload": never;
+  "prompts.directFolder": never;
+  "prompts.downloadSeparately": never;
+  "prompts.directBrowser": never;
+  "prompts.directLinks": never;
+  "prompts.directReplace": "name";
   "prompts.downloadFailed": "message";
   "prompts.archive": never;
   "prompts.archiveMessage": never;
