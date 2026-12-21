@@ -33,6 +33,7 @@ type Http struct {
 	BaseURL                      string   `json:"baseURL"`                      // base URL for the server, the subpath that the server is running on.
 	ExternalUrl                  string   `json:"externalUrl"`                  // used by share links if set (eg. http://mydomain.com)
 	InternalUrl                  string   `json:"internalUrl"`                  // used by integrations if set, this is the base domain that an integration service will use to communicate with filebrowser (eg. http://localhost:8080)
+	WebDAVPasswordAuth           bool     `json:"webDAVPasswordAuth"`            // allow password sign-in over HTTPS for local password accounts without MFA
 	DisableWebDAV                bool     `json:"disableWebDAV"`                // disable webdav support (default: false)
 	TrustProxyHeaders            bool     `json:"trustProxyHeaders"`            // honor X-Forwarded-* and X-Real-IP from a reverse proxy (default: false)
 	TrustedProxies               []string `json:"trustedProxies"`               // IPs/CIDRs of trusted proxies; forwarded client headers are only honored when the socket peer matches one of these (default: empty = forwarded headers ignored)

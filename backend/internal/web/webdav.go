@@ -63,6 +63,7 @@ type filteredFileSystem struct {
 	skipRenameActivityFrom string
 	// Cache FileInfoFaster results per path to avoid redundant calls within the same request
 	fileInfoCache map[string]*iteminfo.ExtendedFileInfo
+	listingDirs   map[string]os.FileInfo // authorized direct children of a depth-one PROPFIND
 	// moveAdmission is the engine admission taken by preflightWebDAVMove before the
 	// library deletes an overwritten destination. Rename consumes it; the handlers
 	// below release it untouched if Rename never runs.
@@ -391,8 +392,9 @@ func (ff *filteredFile) Readdir(count int) ([]os.FileInfo, error) {
 		return nil, err
 	}
 
-	// Build os.FileInfo list directly from FileInfoFaster's filtered results
-	// No need to read from underlying filesystem - FileInfoFaster already filtered by permissions
+	if r := ff.fs.httpReq; r != nil && r.Method == "PROPFIND" && r.Header.Get("Depth") == "1" && len(fileInfo.Folders) > 0 {
+		ff.snapshotDirectories(fileInfo.Folders)
+	}
 	entries := make([]os.FileInfo, 0, len(fileInfo.Files)+len(fileInfo.Folders))
 
 	// Add folders first (common convention)
@@ -517,6 +519,9 @@ func (ffs *filteredFileSystem) Mkdir(ctx context.Context, name string, perm os.F
 }
 
 func (ffs *filteredFileSystem) OpenFile(ctx context.Context, requestPath string, flag int, perm os.FileMode) (webdav.File, error) {
+	if info := ffs.listingDirs[requestPath]; info != nil && flag == os.O_RDONLY {
+		return directoryProperties{info}, nil
+	}
 	// Check if this is a write operation
 	isWrite := (flag&os.O_WRONLY) != 0 || (flag&os.O_RDWR) != 0 || (flag&os.O_CREATE) != 0
 	isReplaceWrite := isWrite && ((flag&os.O_TRUNC) != 0 || (flag&os.O_CREATE) != 0)
@@ -887,6 +892,9 @@ func (ffs *filteredFileSystem) Rename(ctx context.Context, oldPath, newPath stri
 }
 
 func (ffs *filteredFileSystem) Stat(ctx context.Context, requestPath string) (os.FileInfo, error) {
+	if info := ffs.listingDirs[requestPath]; info != nil {
+		return info, nil
+	}
 	// A symlinked component must not carry the stat outside the scope
 	if err := ffs.checkScopePath(requestPath, false); errors.Is(err, os.ErrPermission) {
 		return nil, os.ErrPermission
@@ -921,6 +929,9 @@ func (ffs *filteredFileSystem) Stat(ctx context.Context, requestPath string) (os
 // webDAVHandler serves WebDAV requests.
 func webDAVHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
 	source := r.PathValue("source")
+	if path.Clean("/"+r.PathValue("path")) == "/" && isWebDAVWriteMethod(r.Method) {
+		return http.StatusForbidden, fmt.Errorf("source folders are read-only")
+	}
 	filePerms, err := effectiveFilePerms(d, source)
 	if err != nil {
 		return http.StatusForbidden, err
@@ -968,6 +979,13 @@ func webDAVHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, err
 	// Construct the WebDAV prefix from BaseURL
 	webDavPrefix := settings.Config.Http.BaseURL + "dav"
 	prefix := webDavPrefix + "/" + source
+	// Windows probes collections without the trailing slash. The DAV library
+	// strips the prefix, and the scoped filesystem requires "/" for its root.
+	if r.URL.Path == prefix {
+		r = r.Clone(r.Context())
+		r.URL.Path += "/"
+		r.URL.RawPath = ""
+	}
 	// Wrap the filesystem to filter directory listings using FileInfoFaster
 	// We pass requestPath (without scope) to FileInfoFaster, which applies scope internally
 	filteredFS := &filteredFileSystem{
@@ -1095,7 +1113,7 @@ func writeWebDAVOptions(w http.ResponseWriter, r *http.Request, ffs *filteredFil
 	_, roErr := denyIfSourceReadOnly(ffs.source)
 	allowed := []string{http.MethodOptions}
 	for _, m := range candidates {
-		if roErr != nil && isWebDAVWriteMethod(m) {
+		if (roErr != nil || requestPath == "/") && isWebDAVWriteMethod(m) {
 			continue
 		}
 		if _, err := webDAVMethodPermission(m, perms); err == nil {

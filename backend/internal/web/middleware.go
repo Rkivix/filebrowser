@@ -787,10 +787,15 @@ func withPermShareHelper(fn handleFunc) handleFunc {
 
 func withBasicAuthHelper(fn handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, data *requestContext) (int, error) {
-		_, password, ok := r.BasicAuth()
+		username, password, ok := r.BasicAuth()
 		if !ok || password == "" {
 			// Return 401 - wrapHandlerBasicAuth will set WWW-Authenticate header
 			return http.StatusUnauthorized, fmt.Errorf("basic authentication required")
+		}
+		if settings.Config.Http.WebDAVPasswordAuth {
+			if _, _, registered := state.HashedTokenOwner(password); !registered {
+				return webDAVPassword(w, r, data, username, password, fn)
+			}
 		}
 		data.Token = password
 		return withUserHelper(fn)(w, r, data)
@@ -798,7 +803,7 @@ func withBasicAuthHelper(fn handleFunc) handleFunc {
 }
 
 // withBasicAuth returns an http.HandlerFunc for use with router.Handle.
-// It extracts Basic Auth credentials and uses the password as a JWT token to authenticate the user.
+// Registered tokens retain their permission caps even when password login is enabled.
 func withBasicAuth(fn handleFunc) http.HandlerFunc {
 	return wrapHandlerBasicAuth(withBasicAuthHelper(fn))
 }
