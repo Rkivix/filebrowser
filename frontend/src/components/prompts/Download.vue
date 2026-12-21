@@ -8,7 +8,8 @@
 
     <template v-if="folderPicker">
       <button type="button" class="button button--block" :disabled="picking" @click="folderNotice?.showModal()">
-        {{ t("prompts.directDownload") }}
+        <span>{{ t("prompts.directDownload") }}</span>
+        <em>{{ t("prompts.recommended") }}</em>
       </button>
       <dialog ref="folderNotice" class="folder-notice" :aria-label="t('prompts.directDownload')" @keydown.stop>
         <p>{{ t("prompts.directFolder") }}</p>
@@ -29,9 +30,9 @@
         :disabled="picking"
         @click="startDirect(false)"
       >
-        {{ t("prompts.downloadSeparately") }}
+        <span>{{ t("prompts.downloadSeparately") }}</span>
+        <em v-if="!folderPicker">{{ t("prompts.recommended") }}</em>
       </button>
-      <p v-if="!folderPicker">{{ t("prompts.directBrowser") }}</p>
     </template>
     <button
       type="button"
@@ -258,6 +259,23 @@ async function retryDownload(id: number) {
 </script>
 
 <style scoped>
+.button--block:has(em) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.button--block span {
+  grid-column: 2;
+}
+
+.button--block em {
+  justify-self: end;
+  margin-inline-start: 0.55em;
+  font-size: 0.85em;
+  font-weight: normal;
+  font-style: italic;
+}
+
 .folder-notice {
   margin: auto;
   padding: 1.25rem;

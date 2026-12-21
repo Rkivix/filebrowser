@@ -42,13 +42,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("offers only Direct (Individual) alongside archives without folder support", async () => {
+it("recommends direct (individual) alongside archives without folder support", async () => {
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("showDirectoryPicker", undefined);
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const root = mount(files);
   const buttons = root.querySelectorAll(".button--block");
-  expect([...buttons].map((b) => b.textContent.trim())).toEqual(["Direct (Individual)", "zip", "tar.gz"]);
+  expect(buttons[0].querySelector("span").textContent).toBe("direct (individual)");
+  expect(buttons[0].querySelector("em").textContent).toBe("recommended");
+  expect(root.querySelectorAll("em")).toHaveLength(1);
   buttons[0].click();
   await nextTick();
   expect(click).toHaveBeenCalledTimes(2);
@@ -59,6 +61,7 @@ it("keeps the archive choices for folders without a picker", () => {
   vi.stubGlobal("isSecureContext", false);
   const root = mount([{ ...files[0], type: "directory" }]);
   expect(root.querySelectorAll(".button--block")).toHaveLength(2);
+  expect(root.querySelector("em")).toBeNull();
   root.querySelector("button").click();
   expect(resourcesApi.download).toHaveBeenCalledWith("zip", expect.any(Array), "");
 });
@@ -69,7 +72,11 @@ it("returns to the format choices when the picker is cancelled", async () => {
   vi.stubGlobal("showDirectoryPicker", pick);
   const root = mount(files);
   const buttons = [...root.querySelectorAll(".button--block")];
-  expect(buttons.map((b) => b.textContent.trim())).toEqual(["Direct", "Direct (Individual)", "zip", "tar.gz"]);
+  expect(buttons.map((b) => (b.querySelector("span") ?? b).textContent.trim())).toEqual([
+    "direct", "direct (individual)", "zip", "tar.gz",
+  ]);
+  expect(buttons[0].querySelector("em").textContent).toBe("recommended");
+  expect(root.querySelectorAll("em")).toHaveLength(1);
   const notice = root.querySelector("dialog");
   // jsdom exposes the open property without native modal methods.
   notice.showModal = () => { notice.open = true; };
@@ -99,4 +106,5 @@ it("hides separate downloads for mixed selections", () => {
   vi.stubGlobal("showDirectoryPicker", vi.fn());
   const root = mount([...files, { name: "folder", path: "/folder/", type: "directory" }]);
   expect(root.querySelectorAll(".button--block")).toHaveLength(3);
+  expect(root.querySelector(".button--block em").textContent).toBe("recommended");
 });

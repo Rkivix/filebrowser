@@ -425,9 +425,9 @@ export interface MessageParams {
   "prompts.displayName": never;
   "prompts.downloadMessage": never;
   "prompts.directDownload": never;
+  "prompts.recommended": never;
   "prompts.directFolder": never;
   "prompts.downloadSeparately": never;
-  "prompts.directBrowser": never;
   "prompts.directLinks": never;
   "prompts.directReplace": "name";
   "prompts.downloadFailed": "message";
