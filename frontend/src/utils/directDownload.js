@@ -24,6 +24,15 @@ async function findFile(directory, name) {
   }
 }
 
+/** Removes the empty file that an unfinished download leaves behind, but never one that has content. */
+async function removeEmptyFile(directory, handle) {
+  try {
+    if ((await handle.getFile()).size === 0) await directory.removeEntry(handle.name);
+  } catch {
+    // The download error matters more to the user than a leftover file.
+  }
+}
+
 async function saveFile(directory, item, confirmReplace) {
   const { signal } = item.abortController;
   const name = item.file.name || item.file.path.split("/").pop();
@@ -35,6 +44,7 @@ async function saveFile(directory, item, confirmReplace) {
   signal.throwIfAborted();
   const length = Number(response.headers.get("Content-Length"));
   if (length > 0) item.size = length;
+  let created = false;
   if (!handle) {
     // The file may have been created by something else during the request.
     const appeared = await findFile(directory, name);
@@ -44,9 +54,8 @@ async function saveFile(directory, item, confirmReplace) {
       return false;
     }
     handle = await directory.getFileHandle(name, { create: true });
+    created = !appeared;
   }
-  signal.throwIfAborted();
-  const writable = await handle.createWritable();
   const progress = new TransformStream({
     transform(chunk, controller) {
       item.loaded += chunk.byteLength;
@@ -54,7 +63,14 @@ async function saveFile(directory, item, confirmReplace) {
       controller.enqueue(chunk);
     },
   });
-  await response.body.pipeThrough(progress).pipeTo(writable, { signal });
+  try {
+    signal.throwIfAborted();
+    const writable = await handle.createWritable();
+    await response.body.pipeThrough(progress).pipeTo(writable, { signal });
+  } catch (error) {
+    if (created) await removeEmptyFile(directory, handle);
+    throw error;
+  }
   return true;
 }
 
