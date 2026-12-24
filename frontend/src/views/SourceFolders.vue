@@ -17,7 +17,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
 import { fetchJSON } from "@/api/utils.ts";
+import { mutations } from "@/store/index.ts";
 import { getApiPath } from "@/utils/url.js";
+
+// A share visited earlier must not keep its enforced theme on this page.
+mutations.clearShareData();
 
 const folders = ref<string[]>();
 const failed = ref(false);

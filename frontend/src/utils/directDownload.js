@@ -15,15 +15,19 @@ export function downloadInBrowser(files, hash) {
   });
 }
 
+async function findFile(directory, name) {
+  try {
+    return await directory.getFileHandle(name);
+  } catch (error) {
+    if (error.name === "NotFoundError") return undefined;
+    throw error;
+  }
+}
+
 async function saveFile(directory, item, confirmReplace) {
   const { signal } = item.abortController;
   const name = item.file.name || item.file.path.split("/").pop();
-  let handle;
-  try {
-    handle = await directory.getFileHandle(name);
-  } catch (error) {
-    if (error.name !== "NotFoundError") throw error;
-  }
+  let handle = await findFile(directory, name);
   signal.throwIfAborted();
   if (handle && !confirmReplace(item.name)) return false;
 
@@ -31,7 +35,16 @@ async function saveFile(directory, item, confirmReplace) {
   signal.throwIfAborted();
   const length = Number(response.headers.get("Content-Length"));
   if (length > 0) item.size = length;
-  handle ??= await directory.getFileHandle(name, { create: true });
+  if (!handle) {
+    // The file may have been created by something else during the request.
+    const appeared = await findFile(directory, name);
+    signal.throwIfAborted();
+    if (appeared && !confirmReplace(item.name)) {
+      await response.body.cancel();
+      return false;
+    }
+    handle = await directory.getFileHandle(name, { create: true });
+  }
   signal.throwIfAborted();
   const writable = await handle.createWritable();
   const progress = new TransformStream({
